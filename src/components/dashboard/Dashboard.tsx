@@ -8,13 +8,18 @@ import Header from './Header';
 import DashboardModals from './DashboardModals';
 import { useDashboardData } from '../../hooks/useDashboardData';
 
-const Dashboard = () => {
+interface DashboardProps {
+  onOpenWorkers: () => void;
+  onOpenSettings: () => void;
+}
+
+const Dashboard = ({ onOpenWorkers, onOpenSettings }: DashboardProps) => {
   const state = useDashboardData();
   const daysInMonth = useMemo(() => monthBounds(state.yearMonth).days, [state.yearMonth]);
 
   return (
     <div className="min-h-screen">
-      <Header totals={state.globalTotals} onLogout={state.logout} />
+      <Header totals={state.globalTotals} onOpenWorkers={onOpenWorkers} onOpenSettings={onOpenSettings} />
 
       {state.feedback ? (
         <div

@@ -3,27 +3,14 @@ import WorkerList from './components/WorkerList';
 import WorkerProfileDrawer from './components/WorkerProfileDrawer';
 import ToastStack from './components/ToastStack';
 import GlobalExportView from './components/GlobalExportView';
-import { computeCompliance, getBceStatus, randomId } from './utils';
+import { computeCompliance, getBceStatus, toWorkerProfile } from './utils';
 import { useAppStore } from '../../state/appStore';
-import { WorkerRecord, WorkerDocumentRecord } from '../../data/types';
+import { WorkerRecord } from '../../data/types';
 import { WorkerProfile } from './types';
 
 interface WorkersModuleProps {
   onOpenCompanySettings: () => void;
 }
-
-const mapDocuments = (documents: WorkerDocumentRecord[] | undefined): WorkerProfile['documents'] => {
-  const docByKind = (kind: 'identity' | 'vca') => documents?.find((doc) => doc.kind === kind) ?? null;
-  return {
-    identity: docByKind('identity'),
-    vca: docByKind('vca'),
-  };
-};
-
-const mapWorkerToProfile = (worker: WorkerRecord, docs: WorkerDocumentRecord[] | undefined): WorkerProfile => ({
-  ...worker,
-  documents: mapDocuments(docs),
-});
 
 const WorkersModule = ({ onOpenCompanySettings }: WorkersModuleProps) => {
   const {
@@ -35,7 +22,7 @@ const WorkersModule = ({ onOpenCompanySettings }: WorkersModuleProps) => {
   const { search, teamId, bce } = filters;
 
   const workerProfiles = useMemo(
-    () => workers.map((worker) => mapWorkerToProfile(worker, documents[worker.id])),
+    () => workers.map((worker) => toWorkerProfile(worker, documents[worker.id])),
     [workers, documents],
   );
 
@@ -72,7 +59,7 @@ const WorkersModule = ({ onOpenCompanySettings }: WorkersModuleProps) => {
     setModuleView('list');
     const now = new Date().toISOString();
     const blankWorker: WorkerRecord = {
-      id: `worker-${randomId()}`,
+      id: '',
       firstName: '',
       lastName: '',
       email: '',

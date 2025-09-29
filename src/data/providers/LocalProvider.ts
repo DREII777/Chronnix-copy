@@ -78,7 +78,23 @@ export class LocalProvider implements DataProvider {
 
   async createWorker(worker: WorkerRecord): Promise<WorkerRecord> {
     const workers = await this.getWorkers();
-    const record = { ...worker, id: worker.id || `worker-${randomId()}`, createdAt: worker.createdAt, updatedAt: worker.updatedAt };
+    const timestamp = new Date().toISOString();
+    const record: WorkerRecord = {
+      ...worker,
+      id: worker.id || `worker-${randomId()}`,
+      createdAt: worker.createdAt || timestamp,
+      updatedAt: worker.updatedAt || timestamp,
+      email: worker.email ?? '',
+      nationalId: worker.nationalId ?? '',
+      vatNumber: worker.vatNumber ?? '',
+      status: worker.status ?? null,
+      includeInExport: worker.includeInExport ?? true,
+      chargesType: worker.chargesType ?? 'amount',
+      chargesValue: worker.chargesValue ?? null,
+      hourlyRate: worker.hourlyRate ?? null,
+      teamAssignments: worker.teamAssignments ?? [],
+      hoursByMonth: worker.hoursByMonth ?? {},
+    };
     const next = [record, ...workers];
     localStorage.setItem(WORKERS_KEY, JSON.stringify(next));
     return record;
@@ -269,10 +285,14 @@ export class LocalProvider implements DataProvider {
 
   async saveDocument(workerId: string, document: WorkerDocumentRecord): Promise<WorkerDocumentRecord> {
     const documents = await this.getDocuments(workerId);
-    const record = {
+    const timestamp = new Date().toISOString();
+    const record: WorkerDocumentRecord = {
       ...document,
+      workerId,
       id: document.id || `doc-${randomId()}`,
-      uploadedAt: document.uploadedAt || new Date().toISOString(),
+      uploadedAt: document.uploadedAt || timestamp,
+      validUntil: document.validUntil ?? null,
+      base64: document.base64 ?? null,
     };
     const next = documents.some((item) => item.id === record.id)
       ? documents.map((item) => (item.id === record.id ? record : item))

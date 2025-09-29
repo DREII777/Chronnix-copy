@@ -46,6 +46,7 @@ const DocumentsTab = ({ worker, onOpenCompanySettings }: DocumentsTabProps) => {
     const base64 = await fileToDataUrl(file);
     const inferred = inferDateFromFilename(file.name);
     await saveDocument(worker.id, {
+      workerId: worker.id,
       id: `doc-${worker.id}-${kind}`,
       kind,
       fileName: file.name,
@@ -68,7 +69,7 @@ const DocumentsTab = ({ worker, onOpenCompanySettings }: DocumentsTabProps) => {
     if (!document) {
       return;
     }
-    await saveDocument(worker.id, { ...document, validUntil: value || null });
+    await saveDocument(worker.id, { ...document, workerId: worker.id, validUntil: value || null });
     if (kind === 'identity') {
       setIdentityExpiry(value);
     } else {
@@ -84,7 +85,7 @@ const DocumentsTab = ({ worker, onOpenCompanySettings }: DocumentsTabProps) => {
     const future = new Date();
     future.setFullYear(future.getFullYear() + 1);
     const next = future.toISOString().slice(0, 10);
-    await saveDocument(worker.id, { ...document, validUntil: next });
+    await saveDocument(worker.id, { ...document, workerId: worker.id, validUntil: next });
     if (kind === 'identity') {
       setIdentityExpiry(next);
     } else {

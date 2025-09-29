@@ -1,23 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { downloadCsv } from '../download';
 import { exportWorkerCostsXlsx } from '../exporters';
-import { computeCompliance, formatCurrency } from '../utils';
+import { computeCompliance, formatCurrency, toWorkerProfile } from '../utils';
 import { useAppStore } from '../../../state/appStore';
-import { WorkerDocumentRecord, WorkerRecord } from '../../../data/types';
-import { WorkerProfile } from '../types';
-
-const mapDocuments = (documents: WorkerDocumentRecord[] | undefined): WorkerProfile['documents'] => {
-  const docByKind = (kind: 'identity' | 'vca') => documents?.find((doc) => doc.kind === kind) ?? null;
-  return {
-    identity: docByKind('identity'),
-    vca: docByKind('vca'),
-  };
-};
-
-const toProfile = (worker: WorkerRecord, docs: WorkerDocumentRecord[] | undefined): WorkerProfile => ({
-  ...worker,
-  documents: mapDocuments(docs),
-});
 
 const GlobalExportView = () => {
   const {
@@ -27,7 +12,7 @@ const GlobalExportView = () => {
   const [hoursDraft, setHoursDraft] = useState<Record<string, string>>({});
 
   const workerProfiles = useMemo(
-    () => workers.map((worker) => toProfile(worker, documents[worker.id])),
+    () => workers.map((worker) => toWorkerProfile(worker, documents[worker.id])),
     [workers, documents],
   );
 

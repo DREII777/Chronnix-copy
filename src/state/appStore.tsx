@@ -207,98 +207,117 @@ export const AppStoreProvider = ({ children, provider = new LocalProvider() }: {
     setState((prev) => ({ ...prev, toasts: prev.toasts.filter((toast) => toast.id !== id) }));
   }, []);
 
-  const syncWorkers = useCallback(async () => {
-    const workers = await provider.getWorkers();
-    setState((prev) => ({ ...prev, workers }));
-  }, [provider]);
-
-  const syncTeams = useCallback(async () => {
-    const teams = await provider.getTeams();
-    setState((prev) => ({ ...prev, teams }));
-  }, [provider]);
-
-  const syncProjects = useCallback(async () => {
-    const [projects, projectWorkers, entries] = await Promise.all([
-      provider.getProjects(),
-      provider.getProjectAssignments(),
-      provider.getTimesheets({ from: '1970-01-01', to: '9999-12-31' }),
-    ]);
-    setState((prev) => ({ ...prev, projects, projectWorkers, timeEntries: entries }));
-  }, [provider]);
-
-  const syncCompany = useCallback(async () => {
-    const company = await provider.getCompanySettings();
-    setState((prev) => ({ ...prev, company }));
-  }, [provider]);
-
-  const syncDocuments = useCallback(async (workerId: string) => {
-    const docs = await provider.getDocuments(workerId);
-    setState((prev) => ({ ...prev, documents: { ...prev.documents, [workerId]: docs } }));
-  }, [provider]);
-
   const createWorker = useCallback(
     async (worker: WorkerRecord) => {
       const created = await provider.createWorker(worker);
-      await syncWorkers();
+      setState((prev) => ({
+        ...prev,
+        workers: [created, ...prev.workers],
+        documents: {
+          ...prev.documents,
+          [created.id]: prev.documents[created.id] ?? [],
+        },
+      }));
       setSelectedWorkerId(created.id);
       return created;
     },
-    [provider, syncWorkers, setSelectedWorkerId],
+    [provider, setSelectedWorkerId],
   );
 
   const updateWorker = useCallback(
     async (id: string, patch: Partial<WorkerRecord>) => {
       const updated = await provider.updateWorker(id, patch);
-      await syncWorkers();
+      setState((prev) => ({
+        ...prev,
+        workers: prev.workers.map((worker) => (worker.id === id ? updated : worker)),
+      }));
       return updated;
     },
-    [provider, syncWorkers],
+    [provider],
   );
 
   const deleteWorker = useCallback(
     async (id: string) => {
       await provider.deleteWorker(id);
-      await Promise.all([syncWorkers(), syncProjects()]);
+      const nextSelected =
+        state.selectedWorkerId === id
+          ? state.workers.find((worker) => worker.id !== id)?.id ?? null
+          : state.selectedWorkerId;
+      setSelectedWorkerId(nextSelected);
       setState((prev) => {
         const { [id]: _removed, ...rest } = prev.documents;
-        const nextSelected = prev.selectedWorkerId === id ? null : prev.selectedWorkerId;
-        return { ...prev, documents: rest, selectedWorkerId: nextSelected };
+        return {
+          ...prev,
+          workers: prev.workers.filter((worker) => worker.id !== id),
+          projectWorkers: prev.projectWorkers.filter((assignment) => assignment.workerId !== id),
+          timeEntries: prev.timeEntries.filter((entry) => entry.workerId !== id),
+          documents: rest,
+        };
       });
     },
-    [provider, syncWorkers, syncProjects],
+    [provider, setSelectedWorkerId, state.selectedWorkerId, state.workers],
   );
 
   const createTeam = useCallback(
     async (team: TeamRecord) => {
       const created = await provider.createTeam(team);
-      await syncTeams();
+      setState((prev) => ({ ...prev, teams: [created, ...prev.teams] }));
       return created;
     },
-    [provider, syncTeams],
+    [provider],
   );
 
   const assignWorkerToTeam = useCallback(
     async (workerId: string, teamId: string, role = '') => {
       await provider.assignWorkerToTeam(workerId, teamId, role);
-      await syncWorkers();
+      setState((prev) => ({
+        ...prev,
+        workers: prev.workers.map((worker) => {
+          if (worker.id !== workerId) {
+            return worker;
+          }
+          const existing = worker.teamAssignments.find((assignment) => assignment.teamId === teamId);
+          const assignments = existing
+            ? worker.teamAssignments.map((assignment) =>
+                assignment.teamId === teamId ? { teamId, role } : assignment,
+              )
+            : [...worker.teamAssignments, { teamId, role }];
+          return { ...worker, teamAssignments: assignments };
+        }),
+      }));
     },
-    [provider, syncWorkers],
+    [provider],
   );
 
   const removeWorkerFromTeam = useCallback(
     async (workerId: string, teamId: string) => {
       await provider.removeWorkerFromTeam(workerId, teamId);
-      await syncWorkers();
+      setState((prev) => ({
+        ...prev,
+        workers: prev.workers.map((worker) =>
+          worker.id === workerId
+            ? {
+                ...worker,
+                teamAssignments: worker.teamAssignments.filter((assignment) => assignment.teamId !== teamId),
+              }
+            : worker,
+        ),
+      }));
     },
-    [provider, syncWorkers],
+    [provider],
   );
 
   const toggleIncludeInExport = useCallback(
     async (workerId: string, include: boolean) => {
       await provider.updateWorker(workerId, { includeInExport: include });
-      await syncWorkers();
+      setState((prev) => ({
+        ...prev,
+        workers: prev.workers.map((worker) =>
+          worker.id === workerId ? { ...worker, includeInExport: include } : worker,
+        ),
+      }));
     },
-    [provider, syncWorkers],
+    [provider],
   );
 
   const setWorkerHours = useCallback(
@@ -306,68 +325,101 @@ export const AppStoreProvider = ({ children, provider = new LocalProvider() }: {
       const worker = state.workers.find((item) => item.id === workerId);
       const hoursByMonth = { ...(worker?.hoursByMonth ?? {}), [month]: hours };
       await provider.updateWorker(workerId, { hoursByMonth });
-      await syncWorkers();
+      setState((prev) => ({
+        ...prev,
+        workers: prev.workers.map((item) =>
+          item.id === workerId ? { ...item, hoursByMonth } : item,
+        ),
+      }));
     },
-    [provider, syncWorkers, state.workers],
+    [provider, state.workers],
   );
 
   const createProject = useCallback(
     async (project: ProjectRecord) => {
       const created = await provider.createProject(project);
-      await syncProjects();
+      setState((prev) => ({ ...prev, projects: [created, ...prev.projects] }));
       return created;
     },
-    [provider, syncProjects],
+    [provider],
   );
 
   const updateProject = useCallback(
     async (id: string, patch: Partial<ProjectRecord>) => {
       const updated = await provider.updateProject(id, patch);
-      await syncProjects();
+      setState((prev) => ({
+        ...prev,
+        projects: prev.projects.map((project) => (project.id === id ? updated : project)),
+      }));
       return updated;
     },
-    [provider, syncProjects],
+    [provider],
   );
 
   const deleteProject = useCallback(
     async (id: string) => {
       await provider.deleteProject(id);
-      await syncProjects();
+      setState((prev) => ({
+        ...prev,
+        projects: prev.projects.filter((project) => project.id !== id),
+        projectWorkers: prev.projectWorkers.filter((assignment) => assignment.projectId !== id),
+        timeEntries: prev.timeEntries.filter((entry) => entry.projectId !== id),
+      }));
     },
-    [provider, syncProjects],
+    [provider],
   );
 
   const assignWorkerToProject = useCallback(
     async (projectId: string, workerId: string) => {
       await provider.assignWorkerToProject(projectId, workerId);
-      await syncProjects();
+      setState((prev) => ({
+        ...prev,
+        projectWorkers: prev.projectWorkers.some(
+          (assignment) => assignment.projectId === projectId && assignment.workerId === workerId,
+        )
+          ? prev.projectWorkers
+          : [...prev.projectWorkers, { projectId, workerId }],
+      }));
     },
-    [provider, syncProjects],
+    [provider],
   );
 
   const removeWorkerFromProject = useCallback(
     async (projectId: string, workerId: string) => {
       await provider.removeWorkerFromProject(projectId, workerId);
-      await syncProjects();
+      setState((prev) => ({
+        ...prev,
+        projectWorkers: prev.projectWorkers.filter(
+          (assignment) => !(assignment.projectId === projectId && assignment.workerId === workerId),
+        ),
+      }));
     },
-    [provider, syncProjects],
+    [provider],
   );
 
   const saveTimesheet = useCallback(
     async (entry: TimeEntryRecord) => {
       const saved = await provider.saveTimesheet(entry);
-      await syncProjects();
+      setState((prev) => ({
+        ...prev,
+        timeEntries: prev.timeEntries.some((item) => item.id === saved.id)
+          ? prev.timeEntries.map((item) => (item.id === saved.id ? saved : item))
+          : [...prev.timeEntries, saved],
+      }));
       return saved;
     },
-    [provider, syncProjects],
+    [provider],
   );
 
   const deleteTimesheet = useCallback(
     async (entryId: string) => {
       await provider.deleteTimesheet(entryId);
-      await syncProjects();
+      setState((prev) => ({
+        ...prev,
+        timeEntries: prev.timeEntries.filter((entry) => entry.id !== entryId),
+      }));
     },
-    [provider, syncProjects],
+    [provider],
   );
 
   const getTimesheetsInRange = useCallback(
@@ -378,27 +430,45 @@ export const AppStoreProvider = ({ children, provider = new LocalProvider() }: {
   const saveCompanySettings = useCallback(
     async (patch: Partial<CompanySettingsRecord>) => {
       const updated = await provider.saveCompanySettings(patch);
-      await syncCompany();
+      setState((prev) => ({ ...prev, company: updated }));
       return updated;
     },
-    [provider, syncCompany],
+    [provider],
   );
 
   const saveDocument = useCallback(
     async (workerId: string, document: WorkerDocumentRecord) => {
       const saved = await provider.saveDocument(workerId, document);
-      await syncDocuments(workerId);
+      setState((prev) => {
+        const docs = prev.documents[workerId] ?? [];
+        const nextDocs = docs.some((item) => item.id === saved.id)
+          ? docs.map((item) => (item.id === saved.id ? saved : item))
+          : [...docs, saved];
+        return {
+          ...prev,
+          documents: { ...prev.documents, [workerId]: nextDocs },
+        };
+      });
       return saved;
     },
-    [provider, syncDocuments],
+    [provider],
   );
 
   const deleteDocument = useCallback(
     async (workerId: string, documentId: string) => {
       await provider.deleteDocument(workerId, documentId);
-      await syncDocuments(workerId);
+      setState((prev) => {
+        const docs = prev.documents[workerId] ?? [];
+        return {
+          ...prev,
+          documents: {
+            ...prev.documents,
+            [workerId]: docs.filter((document) => document.id !== documentId),
+          },
+        };
+      });
     },
-    [provider, syncDocuments],
+    [provider],
   );
 
   useEffect(() => {
@@ -410,9 +480,39 @@ export const AppStoreProvider = ({ children, provider = new LocalProvider() }: {
     };
   }, [hydrateFromLocal]);
 
-  const value = useMemo(() => ({
-    state,
-    actions: {
+  const value = useMemo(
+    () => ({
+      state,
+      actions: {
+        hydrateFromLocal,
+        persistOnChange,
+        setFilters,
+        setExportMonth,
+        setSelectedWorkerId,
+        createWorker,
+        updateWorker,
+        deleteWorker,
+        createTeam,
+        assignWorkerToTeam,
+        removeWorkerFromTeam,
+        toggleIncludeInExport,
+        setWorkerHours,
+        createProject,
+        updateProject,
+        deleteProject,
+        assignWorkerToProject,
+        removeWorkerFromProject,
+        saveTimesheet,
+        deleteTimesheet,
+        getTimesheetsInRange,
+        saveCompanySettings,
+        saveDocument,
+        deleteDocument,
+        showToast,
+        dismissToast,
+      },
+    }), [
+      state,
       hydrateFromLocal,
       persistOnChange,
       setFilters,
@@ -439,36 +539,8 @@ export const AppStoreProvider = ({ children, provider = new LocalProvider() }: {
       deleteDocument,
       showToast,
       dismissToast,
-    },
-  }), [
-    state,
-    hydrateFromLocal,
-    persistOnChange,
-    setFilters,
-    setExportMonth,
-    setSelectedWorkerId,
-    showToast,
-    dismissToast,
-    createWorker,
-    updateWorker,
-    deleteWorker,
-      createTeam,
-      assignWorkerToTeam,
-      removeWorkerFromTeam,
-      toggleIncludeInExport,
-      setWorkerHours,
-      createProject,
-      updateProject,
-    deleteProject,
-    assignWorkerToProject,
-    removeWorkerFromProject,
-    saveTimesheet,
-    deleteTimesheet,
-    getTimesheetsInRange,
-    saveCompanySettings,
-    saveDocument,
-    deleteDocument,
-  ]);
+    ],
+  );
 
   return <AppStoreContext.Provider value={value}>{children}</AppStoreContext.Provider>;
 };

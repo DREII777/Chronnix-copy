@@ -92,11 +92,8 @@ export interface DashboardState {
   saveWorkerRate: (workerId: string) => Promise<void>;
   setHours: (workerId: string, day: number, value: string | number) => void;
   toggleStatus: (workerId: string, day: number) => void;
-  loadEntries: () => Promise<void>;
-  refreshData: () => Promise<void>;
   exportPayroll: () => Promise<void>;
   exportDetails: () => Promise<void>;
-  logout: () => Promise<void>;
   shiftMonth: (delta: number) => void;
   setOpenWorkers: Dispatch<SetStateAction<boolean>>;
   feedback: Feedback | null;
@@ -142,10 +139,13 @@ const mapEntry = (
 });
 
 const computeGlobalTotals = (entries: TimeEntry[], projects: Project[], workers: Worker[]): Totals => {
+  const projectMap = new Map(projects.map((project) => [project.id, project]));
+  const workerMap = new Map(workers.map((worker) => [worker.id, worker]));
+
   return entries.reduce<Totals>((acc, entry) => {
     const hours = toNum(entry.hours);
-    const project = projects.find((item) => item.id === entry.project_id);
-    const worker = workers.find((item) => item.id === entry.worker_id);
+    const project = projectMap.get(entry.project_id);
+    const worker = workerMap.get(entry.worker_id);
     const billRate = toNum(project?.bill_rate);
     const payRate = toNum(worker?.pay_rate);
     acc.hours += hours;
@@ -217,11 +217,14 @@ export const useDashboardData = (): DashboardState => {
  const workers = useMemo(() => workerRecords.map((worker) => mapWorker(worker)), [workerRecords]);
 
   useEffect(() => {
-    const rates: Record<string, string> = {};
-    workers.forEach((worker) => {
-      rates[worker.id] = worker.pay_rate !== null && worker.pay_rate !== undefined ? String(worker.pay_rate) : '';
+    setEditRates((prev) => {
+      const next: Record<string, string> = {};
+      workers.forEach((worker) => {
+        const defaultValue = worker.pay_rate !== null && worker.pay_rate !== undefined ? String(worker.pay_rate) : '';
+        next[worker.id] = prev[worker.id] ?? defaultValue;
+      });
+      return next;
     });
-    setEditRates(rates);
   }, [workers]);
 
   const assignmentsForProject = useMemo(
@@ -461,10 +464,6 @@ export const useDashboardData = (): DashboardState => {
     [yearMonth, entries, projects, projectId, upsertEntry],
   );
 
-  const loadEntries = useCallback(async () => Promise.resolve(), []);
-
-  const refreshData = useCallback(async () => Promise.resolve(), []);
-
   const exportPayroll = useCallback(async () => {
     await exportPayrollXlsx(projectId ? entries : entriesForMonth, yearMonth);
     setFeedback({ type: 'success', message: 'Export paie généré.' });
@@ -481,10 +480,6 @@ export const useDashboardData = (): DashboardState => {
     });
     setFeedback({ type: 'success', message: 'Export détaillé généré.' });
   }, [yearMonth, projectId, projects, workers, entries, entriesForMonth]);
-
-  const logout = useCallback(async () => {
-    return Promise.resolve();
-  }, []);
 
   const shiftMonth = useCallback(
     (delta: number) => {
@@ -546,11 +541,8 @@ export const useDashboardData = (): DashboardState => {
     saveWorkerRate,
     setHours,
     toggleStatus,
-    loadEntries,
-    refreshData,
     exportPayroll,
     exportDetails,
-    logout,
     shiftMonth,
     setOpenWorkers,
     feedback,

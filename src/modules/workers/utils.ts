@@ -1,9 +1,23 @@
 import { CompanySettings, ComplianceBreakdownItem, ComplianceResult, WorkerDocument, WorkerProfile } from './types';
+import { WorkerDocumentRecord, WorkerRecord } from '../../data/types';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 export const randomId = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : Math.random().toString(16).slice(2, 10);
+
+export const toWorkerDocuments = (documents: WorkerDocumentRecord[] | undefined): WorkerProfile['documents'] => {
+  const byKind = (kind: WorkerDocument['kind']) => documents?.find((doc) => doc.kind === kind) ?? null;
+  return {
+    identity: byKind('identity'),
+    vca: byKind('vca'),
+  };
+};
+
+export const toWorkerProfile = (worker: WorkerRecord, documents: WorkerDocumentRecord[] | undefined): WorkerProfile => ({
+  ...worker,
+  documents: toWorkerDocuments(documents),
+});
 
 export const fileToDataUrl = (file: File): Promise<string> =>
   new Promise((resolve, reject) => {
